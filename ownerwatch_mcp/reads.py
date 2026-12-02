@@ -350,13 +350,21 @@ STATUS = {
 
 
 def scope_note(report: dict) -> str:
-    """What a clean status does not cover: timelocks the disclosure names as controllers without declaring them as
-    components. ownerwatch lists them from the release after 0.16.0; with an older ownerwatch there is nothing to add."""
-    n = len(report.get("outOfScope") or [])
-    if not n:
-        return ""
-    return (f" {n} timelock{'s' if n != 1 else ''} the disclosure leans on {'are' if n != 1 else 'is'} not declared as "
-            "components, so who can schedule, execute and cancel there is outside this check: see outOfScope.")
+    """What a clean status does not cover: a timelock the disclosure names as a controller without declaring it as a
+    component (who can schedule, execute and cancel there), and a multisig named without the modules or guard attached
+    to it (a module executes without the signers). ownerwatch lists them from the release after 0.16.0; with an older
+    ownerwatch there is nothing to add."""
+    items = report.get("outOfScope") or []
+    timelocks = sum(1 for o in items if o.get("type", "TIMELOCK") == "TIMELOCK")
+    multisigs = sum(1 for o in items if o.get("type") == "MULTISIG")
+    parts = []
+    if timelocks:
+        parts.append(f"{timelocks} timelock{'s' if timelocks != 1 else ''} the disclosure leans on {'are' if timelocks != 1 else 'is'} "
+                     "not declared as components, so who can schedule, execute and cancel there is outside this check")
+    if multisigs:
+        parts.append(f"{multisigs} multisig{'s' if multisigs != 1 else ''} {'have' if multisigs != 1 else 'has'} a module or guard "
+                     "the disclosure does not declare, and a module executes without the signers")
+    return (" " + "; ".join(parts) + ": see outOfScope.") if parts else ""
 
 
 def check(d: dict, rpc: str, block: int | None, roles_from_logs: bool, logs_rpc: str | None, from_block: int | None,

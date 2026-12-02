@@ -42,5 +42,7 @@ def test_out_of_scope_timelocks_reach_the_agent():
     one = reads.scope_note({"outOfScope": [{"address": "0x1"}]})
     assert "1 timelock the disclosure leans on is not declared" in one and "see outOfScope" in one
     assert "2 timelocks the disclosure leans on are not declared" in reads.scope_note({"outOfScope": [{}, {}]})
+    both = reads.scope_note({"outOfScope": [{"type": "TIMELOCK"}, {"type": "MULTISIG"}]})
+    assert "1 timelock the disclosure leans on is not declared" in both and "1 multisig has a module or guard" in both
     assert "outOfScope" in server.DisclosureOutput.model_fields
 
