@@ -31,3 +31,16 @@ def test_report_footer_present_and_suppressible(monkeypatch):
     assert "$" not in f  # no price in outreach
     monkeypatch.setenv(server.NO_FOOTER_ENV, "1")
     assert server._footer() == ""
+
+
+def test_out_of_scope_timelocks_reach_the_agent():
+    """A disclosure can check clean while it says nothing about who holds the roles on its timelock. ownerwatch lists
+    such timelocks; the tool has to pass the list on and say what the clean status leaves out."""
+    from ownerwatch_mcp import reads, server
+    assert reads.scope_note({"summary": {}}) == ""                       # an older ownerwatch: no such key
+    assert reads.scope_note({"outOfScope": []}) == ""
+    one = reads.scope_note({"outOfScope": [{"address": "0x1"}]})
+    assert "1 timelock the disclosure leans on is not declared" in one and "see outOfScope" in one
+    assert "2 timelocks the disclosure leans on are not declared" in reads.scope_note({"outOfScope": [{}, {}]})
+    assert "outOfScope" in server.DisclosureOutput.model_fields
+

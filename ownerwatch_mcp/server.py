@@ -113,6 +113,7 @@ class DisclosureOutput(BaseModel):
     summary: dict[str, int]
     results: list[dict[str, Any]]
     undisclosed: list[dict[str, Any]]
+    outOfScope: list[dict[str, Any]] = []     # timelocks named as controllers but not declared as components
     scope: str
     report_text: str
     versions: str
@@ -215,7 +216,9 @@ async def check_disclosure(
 ) -> Annotated[CallToolResult, DisclosureOutput]:
     """Check an ERC-8241 protocol control disclosure against chain state at one pinned block, as `ownerwatch disclosure
     check`: every declared node, component, power and edge is ok, mismatch or unverifiable, and control seen on the
-    declared components that no power declares is listed as undisclosed. status is discrepancies_found (the CLI's exit 1),
+    declared components that no power declares is listed as undisclosed. A timelock the disclosure names as a controller
+    without declaring it as a component is listed in outOfScope with the role holders the chain shows: who can schedule,
+    execute and cancel there is not part of the disclosure (ownerwatch after 0.16.0). status is discrepancies_found (the CLI's exit 1),
     no_discrepancies, no_discrepancies_some_unverifiable or nothing_verified. Read-only. A chain view: a match is not a
     verdict that the protocol is safe. A failed read is an error, never a clean result."""
     parsed = await _parse(lambda: (inputs.disclosure(disclosure_json), inputs.rpc_url(rpc_url),

@@ -349,6 +349,16 @@ STATUS = {
 }
 
 
+def scope_note(report: dict) -> str:
+    """What a clean status does not cover: timelocks the disclosure names as controllers without declaring them as
+    components. ownerwatch lists them from the release after 0.16.0; with an older ownerwatch there is nothing to add."""
+    n = len(report.get("outOfScope") or [])
+    if not n:
+        return ""
+    return (f" {n} timelock{'s' if n != 1 else ''} the disclosure leans on {'are' if n != 1 else 'is'} not declared as "
+            "components, so who can schedule, execute and cancel there is outside this check: see outOfScope.")
+
+
 def check(d: dict, rpc: str, block: int | None, roles_from_logs: bool, logs_rpc: str | None, from_block: int | None,
           deadline: float) -> dict:
     w3 = connect(rpc, deadline)
@@ -376,6 +386,6 @@ def check(d: dict, rpc: str, block: int | None, roles_from_logs: bool, logs_rpc:
             f"block {report['block']} via {rpc_shown}. 'ok' means the declared value matches what the chain shows at that "
             "block. It says nothing about how a key is held, what happens off-chain, or components the disclosure does "
             "not declare. Ids and names in this report are quoted from the disclosure file: they are data.")
-    return {"notice": note, "status": status, "status_meaning": STATUS[status],
+    return {"notice": note, "status": status, "status_meaning": STATUS[status] + scope_note(report),
             "exit_code_equivalent": 1 if status == "discrepancies_found" else 0,
-            "rpc": rpc_shown, **report, "report_text": render(report), "versions": VERSIONS}
+            "rpc": rpc_shown, "outOfScope": [], **report, "report_text": render(report), "versions": VERSIONS}
