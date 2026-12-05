@@ -176,16 +176,21 @@ def notice(s: Session) -> str:
 
 def _replay_roles(prober: Prober, roots: list[str], logs_w3: Web3 | None) -> None:
     """As `ownerwatch probe --roles-from-logs`: replay role logs for the targets and every AccessControl contract or
-    AccessManager found above them. A failure raises: an incomplete holder list must not come back as a result."""
+    AccessManager found above them, and rely / deny logs for every contract with Maker-style wards (where the installed
+    ownerwatch can: releases up to 0.16 test one candidate ward). A failure raises: an incomplete holder list must not
+    come back as a result."""
     done: set[str] = set()
     while True:
         todo = [x for x in [*roots, *prober.seen] if x not in done and prober.seen[x].kind != "eoa"]
         if not todo:
+            getattr(prober, "refresh_ward_notes", lambda: None)()     # ward findings, once every ward list is in
             return
         for x in dict.fromkeys(todo):
             done.add(x)
             if prober.seen[x].kind == "access-manager" or prober._supports_access_control(x):
                 prober.role_history(x, None, logs_w3)
+            if getattr(prober.seen[x], "has_wards", False):
+                prober.ward_history(x, None, logs_w3)
 
 
 def _walk(s: Session, addresses: list[str], roles_from_logs: bool, logs_rpc: str | None, deadline: float):
@@ -225,6 +230,11 @@ def _gaps(s: Session, prober: Prober, roots, roles_replayed: bool) -> list[str]:
                        "replay every grant from logs.")
         if any(n.kind == "access-manager" for n in prober.seen.values()):
             out.append("An AccessManager does not list its members: call again with roles_from_logs=true to replay its grants.")
+        warded = [n.address for n in prober.seen.values() if getattr(n, "has_wards", False)]
+        if warded:
+            out.append("Maker-style wards on " + ", ".join(warded) + " are not listed by the contract, and only one candidate "
+                       "(Sky's pause proxy) was tested. Call again with roles_from_logs=true to replay rely / deny logs and "
+                       "list every ward.")
     return out
 
 
@@ -260,6 +270,8 @@ def _report(s: Session, prober: Prober, roots, label: str, gaps: list[str]) -> s
                     "- No single-key or zero-delay control paths found among the probed addresses. " + NO_VERDICT)
     md = md.replace("rerun with --roles-from-logs, or pass likely holders with --role-candidates",
                     "call again with roles_from_logs=true, or pass likely holders to the ownerwatch CLI's --role-candidates")
+    md = md.replace("rerun with --roles-from-logs to replay its rely / deny logs",
+                    "call again with roles_from_logs=true to replay its rely / deny logs")
     head, _, rest = md.partition("\n")
     top = ["", f"> **{notice(s)}**"]
     if gaps:

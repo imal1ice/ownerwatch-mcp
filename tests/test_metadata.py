@@ -46,3 +46,50 @@ def test_out_of_scope_timelocks_reach_the_agent():
     assert "1 timelock the disclosure leans on is not declared" in both and "1 multisig has a module or guard" in both
     assert "outOfScope" in server.DisclosureOutput.model_fields
 
+
+def test_wards_are_replayed_when_the_installed_ownerwatch_can():
+    """A wards mapping does not list its members. With roles_from_logs the walk replays rely / deny logs for every
+    contract that has one, and says so when it did not. An ownerwatch release without the replay is left alone."""
+    from types import SimpleNamespace
+
+    from ownerwatch_mcp import reads
+
+    calls = []
+
+    class NewProber:
+        def __init__(self):
+            self.seen = {"0xA": SimpleNamespace(kind="contract", has_wards=True, address="0xA", implementation=None, beacon=None,
+                                                proxy_admin=None),
+                         "0xB": SimpleNamespace(kind="contract", has_wards=False, address="0xB", implementation=None, beacon=None,
+                                                proxy_admin=None)}
+            self.incomplete = []
+
+        def _supports_access_control(self, x):
+            return False
+
+        def ward_history(self, x, from_block, logs_w3):
+            calls.append(("wards", x))
+
+        def refresh_ward_notes(self):
+            calls.append(("refresh",))
+
+    p = NewProber()
+    reads._replay_roles(p, ["0xA"], None)
+    assert calls == [("wards", "0xA"), ("refresh",)]
+    session = SimpleNamespace(chain_name="x")
+    assert any("list every ward" in g and "0xA" in g and "0xB" not in g for g in reads._gaps(session, p, [], False))
+    assert not any("list every ward" in g for g in reads._gaps(session, p, [], True))
+
+    class OldProber:                                  # ownerwatch 0.16: nodes have no has_wards, the prober no replay
+        def __init__(self):
+            self.seen = {"0xA": SimpleNamespace(kind="contract", address="0xA", implementation=None, beacon=None, proxy_admin=None)}
+            self.incomplete = []
+
+        def _supports_access_control(self, x):
+            return False
+
+    calls.clear()
+    old = OldProber()
+    reads._replay_roles(old, ["0xA"], None)
+    assert calls == [] and not any("list every ward" in g for g in reads._gaps(session, old, [], False))
+
